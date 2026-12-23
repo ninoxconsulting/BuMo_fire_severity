@@ -90,28 +90,6 @@ lap  <- matrix(c(0, 1, 0,
 curv <- -100 * focal(elev, w = lap, fun = "sum") / L^2
 
 
-
-
-
-
-
-
-
-
-
-# ---- Stack, trim to template, mask, save ----
-terr <- c(elev, aspect_deg, slope_pct,slope_deg, scos, ssin, sar, curv, trasp)
-
-names(terr) <- c("elevation", "aspect", "PctSlope", "DegSlope", "SCOS", "SSIN", "STI",
-                 "Curv", "slopePosition", "SurfReliefRatio", "SurfAspectRatio", "TRASP")
-
-terr <- crop(terr, btrast) |> mask(btrast)
-compareGeom(terr, btrast)   # TRUE = lines up with the template
-
-for (n in names(terr)) {
-  writeRaster(terr[[n]], path(out_dir, paste0(n, ".tif")), overwrite = TRUE)
-}
-
 # # ---- Slope position (TPI) and surface relief ratio ----
 w         <- matrix(1, win, win)
 elev_mean <- focal(elev, w, fun = "mean", na.rm = TRUE)
@@ -121,17 +99,40 @@ elev_max  <- focal(elev, w, fun = "max",  na.rm = TRUE)
 slope_pos <- elev - elev_mean                                 # + upper slopes/ridges, - valleys
 srr       <- (elev_mean - elev_min) / (elev_max - elev_min)   # Pike & Wilson 1971; NA in perfectly flat windows
 
-# # ---- CTI (compound topographic / wetness index): ln(catchment area / tan slope) ----
-# fdir <- terrain(elev, "flowdir")
-# facc <- flowAccumulation(fdir)
-# sca  <- ifel(facc < 1, 1, facc) * L                   # specific catchment area (m2 per m of contour)
-# tanb <- ifel(tan(slope_rad) < 0.001, 0.001, tan(slope_rad))
-# cti  <- log(sca / tanb)
+
+
+
+
+# ---- Stack, trim to template, mask, save ----
+terr <- c(elev, aspect_deg, slope_pct,slope_deg, scos, ssin, sar, curv, trasp,slope_pos,srr) 
+
+names(terr) <- c("elevation", "aspect", "PctSlope", "DegSlope", "SCOS", "SSIN", "SurfAspectRatio","Curv", "TRASP","slopePosition","SurfReliefRatio")
+terr <- crop(terr, btrast) |> mask(btrast)            
+compareGeom(terr, btrast)   # TRUE = lines up with the template
+
+for (n in names(terr)) {
+  writeRaster(terr[[n]], path(out_dir, paste0(n, ".tif")), overwrite = TRUE)
+}
+
+# # run a single 
+# tif <- slope_pos
+# names(tif) <- "slopePosition"
+# tif <- crop(tif, btrast) |> mask(btrast)    
+# compareGeom(tif, btrast) 
+# writeRaster(tif, path(out_dir, "slopePosition.tif"), overwrite = TRUE)
+
+# remove written out files
+# rm(elev_min)
+# rm(elev_max)
+# rm(elev_mean)
+# rm(srr)
+# rm(src)
+# rm(grid)
+# rm(grid_poly)
 
 
 #-------------------------------------------------------------------------------
-# Name:      cti.R
-# Purpose:   Compound Topographic Index: CTI = ln(As / tan(slope))
+# Compound Topographic Index: CTI = ln(As / tan(slope))
 #
 # R/terra adaptation of cti.py (and getZFactor from geomorph_routines_module.py)
 #   by Jeff Evans and Jim Oakleaf, 2014
@@ -140,60 +141,28 @@ srr       <- (elev_mean - elev_min) / (elev_max - elev_min)   # Pike & Wilson 19
 #-------------------------------------------------------------------------------
 # https://github.com/jeffreyevans/GradientMetrics/blob/master/scripts/cti.py
 
+  elev
+  z_units = "Meter"
+  filename = "cti.tif"
+  flow_dir = NULL
+  z_factor  <- 1
+  cell_size <- yres(elev)
 
-# Multiplier that puts elevation in the same units as the horizontal coordinates
-get_z_factor <- function(dem, z_units = c("Meter", "Feet")) {
-  z_units <- match.arg(z_units)
-  
-  # if (is.lonlat(dem)) {
-  #   # Length of one degree of longitude at the raster's middle latitude
-  #   mid_lat <- abs((ymin(dem) + ymax(dem)) / 2) * pi / 180
-  #   units_per_degree <- 111412.84 * cos(mid_lat) - 93.5 * cos(3 * mid_lat)
-  #   if (z_units == "Feet") units_per_degree <- units_per_degree * 3.28084
-  #   return(1 / units_per_degree)
-  # }
-  
-  xy_in_m <- linearUnits(dem)              # metres per horizontal map unit
-  if (is.na(xy_in_m) || xy_in_m <= 0) stop("Cannot read the DEM's linear units.")
-  z_in_m <- if (z_units == "Feet") 0.3048 else 1
-  z_in_m / xy_in_m
-}
-
-# dem       SpatRaster or file path (fill depressions first)
-# flow_dir  optional D8 flow direction (ESRI codes 1, 2, 4, ... 128),
-#           SpatRaster or file path; calculated from the DEM if NULL
-# z_units   elevation units: "Meter" or "Feet"
-# filename  optional output path, e.g. "cti.tif"
-cti <- function(dem, flow_dir = NULL, z_units = c("Meter", "Feet"),
-                filename = "", overwrite = TRUE) {
-  z_units <- match.arg(z_units)
-  
-  if (is.character(dem)) dem <- rast(dem)
-  if (nlyr(dem) != 1) stop("The DEM must have a single layer.")
-  dem_crs <- crs(dem)
-  if (dem_crs == "") stop("The DEM has no coordinate system.")
-  
-  z_factor  <- get_z_factor(dem, z_units)
-  cell_size <- yres(dem)
-  if (is.lonlat(dem)) cell_size <- cell_size / z_factor
-  
-  message("Running CTI ......")
-  
   # Elevation in horizontal units. The placeholder projected CRS makes terra use
   # planar distances, as the ArcGIS script does, even for a lon/lat DEM.
-  planar <- dem * z_factor
-  crs(planar) <- "EPSG:3857"
+  planar <- elev * z_factor
+  crs(planar) <- "EPSG:3005"
   
   # Flow direction
   if (is.null(flow_dir)) {
     fd <- terrain(planar, v = "flowdir")
-    crs(fd) <- dem_crs
+    crs(fd) <- crs(elev)
   } else {
     fd <- if (is.character(flow_dir)) rast(flow_dir) else flow_dir
-    if (!same.crs(dem, fd)) {
+    if (!same.crs(elev, fd)) {
       stop("Both DEM and Flow Direction datasets must use the same coordinate system.")
     }
-    compareGeom(dem, fd, crs = FALSE)      # same extent and resolution
+    compareGeom(elev, fd, crs = FALSE)      # same extent and resolution
   }
   
   # Upslope cells, including the cell itself (ArcGIS: FlowAccumulation + 1).
@@ -204,62 +173,11 @@ cti <- function(dem, flow_dir = NULL, z_units = c("Meter", "Feet"),
   
   # Slope in radians (Horn's 8-neighbour method, as in ArcGIS)
   slope <- terrain(planar, v = "slope", neighbors = 8, unit = "radians")
-  crs(slope) <- dem_crs
+  crs(slope) <- crs(elev)
   
   tan_slope <- ifel(slope > 0, tan(slope), 0.001)
   out <- log(acc * cell_size / tan_slope)
-  out <- mask(out, dem)
+  out <- mask(out, elev)
   names(out) <- "cti"
-  
-  if (filename != "") {
-    out <- writeRaster(out, filename, overwrite = overwrite, datatype = "FLT4S")
-  }
-  
-  message("CTI Complete")
-  out
-}
-
-# Example ----------------------------------------------------------------------
-# cti_r <- cti("dem_filled.tif", z_units = "Meter", filename = "cti.tif")
-# plot(cti_r)
-#
-# With an existing flow direction raster:
-# cti_r <- cti("dem_filled.tif", flow_dir = "flowdir.tif", filename = "cti.tif")
-
-
-
-
-
-
-# ---- Stack, trim to template, mask, save ----
-terr <- c(elev, aspect_deg, slope_pct, slope_deg, scos, ssin, cti,
-          curv, slope_pos, srr, sar, trasp)
-names(terr) <- c("elevation", "aspect", "slope_pct", "slope_deg", "scos", "ssin", "cti",
-                 "curvature", "slope_position", "srr", "sar", "trasp")
-
-terr <- crop(terr, btrast) |> mask(btrast)
-compareGeom(terr, btrast)   # TRUE = lines up with the template
-
-for (n in names(terr)) {
-  writeRaster(terr[[n]], path(out_dir, paste0(n, ".tif")), overwrite = TRUE)
-}
-
-# 
-# install.packages("whitebox")
-
-library(whitebox)
-f_dem <- path(out_dir, "elev_buf.tif"); writeRaster(elev, f_dem, overwrite = TRUE)
-f_br  <- path(out_dir, "elev_breached.tif")
-f_sca <- path(out_dir, "sca.tif")
-f_slp <- path(out_dir, "slope_wbt.tif")
-f_cti <- path(out_dir, "cti_wbt.tif")
-
-wbt_breach_depressions_least_cost(f_dem, f_br, dist = 10)
-wbt_d_inf_flow_accumulation(f_br, f_sca, out_type = "Specific Contributing Area")
-wbt_slope(f_br, f_slp, units = "degrees")
-wbt_wetness_index(f_sca, f_slp, f_cti)
-
-cti <- rast(f_cti)   # put this in the stack in place of the terra version
-
-
+  writeRaster(out, path(out_dir, "CTI.tif"), overwrite = FALSE, datatype = "FLT4S")
 
