@@ -4,10 +4,7 @@
 # VRI data dictionry : "https://www2.gov.bc.ca/assets/gov/farming-natural-resources-and-industry/forestry/stewardship/forest-analysis-inventory/data-management/standards/vegcomp_poly_rank1_data_dictionaryv5_2019.pdf
 # build the CAFI standard dictionary using a combination of the Cosco, 2011 report table and review script from Repo
 
-
-
-
-
+#https://github.com/CASFRI/CASFRI/tree/master/translation/tables
 
 library(dplyr)
 library(fs)
@@ -15,7 +12,8 @@ library(bcdata)
 library(terra)
 library(sf)
 library(purrr)
-library(stringr); library(tibble)
+library(stringr)
+library(tibble)
 
 
 basedir <- path("01_base_data")
@@ -38,7 +36,7 @@ if (!dir_exists(vri_outdir)) {
 getVRI <- function(firePerim, fireYear, vri_dir) {
   
   #firePerim
-  #fireYear = 2022
+  fireYear = 2022
   
   vriYear <- fireYear - 1
   
@@ -68,39 +66,34 @@ getVRI <- function(firePerim, fireYear, vri_dir) {
   
   # filter the cols of interest 
   vri_sub <- vri |> 
-    select(c( 
-      # identification cols 
+    select(c(
+        # ID and polygon
+        "FEATURE_ID", "MAP_ID", "FEATURE_AREA_SQM", "INVENTORY_STANDARD_CD", "PROJECTED_DATE",
+        # Trees
+        "SPECIES_CD_1", "SPECIES_CD_2", "SPECIES_CD_3",
+        "SPECIES_CD_4", "SPECIES_CD_5", "SPECIES_CD_6",
+        "SPECIES_PCT_1", "SPECIES_PCT_2", "SPECIES_PCT_3",
+        "SPECIES_PCT_4", "SPECIES_PCT_5", "SPECIES_PCT_6",
+        "PROJ_HEIGHT_1", "PROJ_HEIGHT_2", "PROJ_AGE_1",
+        "CROWN_CLOSURE", "VERTICAL_COMPLEXITY",
+        "SITE_INDEX", "EST_SITE_INDEX", "FOR_COVER_RANK_CD",
+        # Land cover and productivity
+        "BCLCS_LEVEL_4", "LAND_COVER_CLASS_CD_1", "NON_VEG_COVER_TYPE_1",
+        "NON_PRODUCTIVE_DESCRIPTOR_CD", "NON_FOREST_DESCRIPTOR", "FOR_MGMT_LAND_BASE_IND",
+        # Site and BEC
+        "SOIL_MOISTURE_REGIME_1", "SITE_POSITION_MESO",
+        "BEC_ZONE_CODE", "BEC_SUBZONE", "BEC_VARIANT", "BEC_PHASE",
+        # Disturbance
+        "LINE_7B_DISTURBANCE_HISTORY",
+      
+      # extra cols
       "BCLCS_LEVEL_1" , "BCLCS_LEVEL_2",  "BCLCS_LEVEL_3","BCLCS_LEVEL_4",  "BCLCS_LEVEL_5",
-      "BEC_ZONE_CODE", "BEC_SUBZONE", "BEC_VARIANT", "BEC_PHASE", "CFS_ECOZONE",
-      
-      # species identifiaction 
-      "SPECIES_CD_1", "SPECIES_PCT_1", "SPECIES_CD_2", "SPECIES_PCT_2",
-      "SPECIES_CD_3", "SPECIES_PCT_3", "SPECIES_CD_4", "SPECIES_PCT_4",
-      
-      "LIVE_VOL_PER_HA_SPP1_125", "LIVE_VOL_PER_HA_SPP1_175", "LIVE_VOL_PER_HA_SPP1_225" ,    
-      "LIVE_VOL_PER_HA_SPP2_125", "LIVE_VOL_PER_HA_SPP2_175", "LIVE_VOL_PER_HA_SPP2_225",      
-      "LIVE_VOL_PER_HA_SPP3_125", "LIVE_VOL_PER_HA_SPP3_175", "LIVE_VOL_PER_HA_SPP3_225",  
-      "LIVE_VOL_PER_HA_SPP4_125","LIVE_VOL_PER_HA_SPP4_175", "LIVE_VOL_PER_HA_SPP4_225", 
-      "LIVE_VOL_PER_HA_SPP5_125", "LIVE_VOL_PER_HA_SPP5_175", "LIVE_VOL_PER_HA_SPP5_225", 
-      "LIVE_VOL_PER_HA_SPP6_125", "LIVE_VOL_PER_HA_SPP6_175", "LIVE_VOL_PER_HA_SPP6_225", 
-      
-      "DEAD_VOL_PER_HA_SPP1_125", "DEAD_VOL_PER_HA_SPP1_175", "DEAD_VOL_PER_HA_SPP1_225",   
-      "DEAD_VOL_PER_HA_SPP2_125", "DEAD_VOL_PER_HA_SPP2_175", "DEAD_VOL_PER_HA_SPP2_225", 
-      "DEAD_VOL_PER_HA_SPP3_125", "DEAD_VOL_PER_HA_SPP3_175", "DEAD_VOL_PER_HA_SPP3_225",     
-      "DEAD_VOL_PER_HA_SPP4_125", "DEAD_VOL_PER_HA_SPP4_175", "DEAD_VOL_PER_HA_SPP4_225", 
-      "DEAD_VOL_PER_HA_SPP5_125", "DEAD_VOL_PER_HA_SPP5_175", "DEAD_VOL_PER_HA_SPP5_225",  
-      "DEAD_VOL_PER_HA_SPP6_125", "DEAD_VOL_PER_HA_SPP6_175", "DEAD_VOL_PER_HA_SPP6_225", 
-      
-      "LIVE_STAND_VOLUME_125", "LIVE_STAND_VOLUME_175", "LIVE_STAND_VOLUME_225",        
-      "DEAD_STAND_VOLUME_125",  "DEAD_STAND_VOLUME_175", "DEAD_STAND_VOLUME_225", 
- 
+      "CFS_ECOZONE",
       "SHRUB_HEIGHT", "SHRUB_CROWN_CLOSURE" ,"SHRUB_COVER_PATTERN" ,
       "HERB_COVER_TYPE", "HERB_COVER_PATTERN", "HERB_COVER_PCT" , 
       "TREE_COVER_PATTERN", "VERTICAL_COMPLEXITY" , "CROWN_CLOSURE", 
-  
-      "NON_VEG_COVER_PATTERN_1","NON_VEG_COVER_PCT_1" , "NON_VEG_COVER_TYPE_1", 
-      "LAND_COVER_CLASS_CD_1", "EST_COVERAGE_PCT_1",
-      "SOIL_MOISTURE_REGIME_1"))
+      "NON_VEG_COVER_PATTERN_1","NON_VEG_COVER_PCT_1" , 
+      "EST_COVERAGE_PCT_1"))
   
  # vri <- st_intersection(vri, perim)
   vri_sub <- st_filter(vri_sub, perim)
@@ -108,7 +101,7 @@ getVRI <- function(firePerim, fireYear, vri_dir) {
   if (nrow(vri_sub) == 0) return(NULL)
   vri_sub$VRI_YEAR <- vriYear
   
-  st_write(vri_sub, path(vri_outdir, paste0 ("vri_", fireYear, ".gpkg")), delete_layer = overwrite)
+  st_write(vri_sub, path(vri_outdir, paste0 ("vri_", fireYear, ".gpkg")), append = FALSE)
   
 }
 
@@ -131,8 +124,23 @@ firePerim <- st_read(path(basedir, "nbac_filled_perims_2014_2024_aoi.gpkg"))
 # get all fire years 
 fire_yr <- unique(firePerim$YEAR)
 
+list.files(vri_outdir)
+
+vri_sub <- st_read(path("01_base_data/vegetation", "vri_2021.gpkg"))
+                   
 inv <- vri_sub 
 # read in vri 
+
+
+
+
+
+
+## tree species composition 
+
+
+
+
 
 ## 1) soil moisture regime
 #sort(unique(vri$SOIL_MOISTURE_REGIME_1))
@@ -143,24 +151,21 @@ smr_lookup <- tibble(
   CASFRI_moisture_regime = c("D", "D", "D", "F", "F", "M", "M", "W", "W", NA)
 )
 
-
 # 2) Crown closure 
 CROWN_CLOSURE_UPPER = inv$CROWN_CLOSURE
 CROWN_CLOSURE_LOWER = inv$CROWN_CLOSURE
 
+
 # 3) VERTICAL_COMPLEXITY
 vc_lookup <- tibble(
-  VERTICAL_COMPLEXITY = as.character(1:5),
+  VERTICAL_COMPLEXITY = c(as.character(1:5),NA),
   VC_DESC = c("very uniform", "uniform", "moderately uniform",
-              "non-uniform", "very non-uniform"),
-  VC_HEIGHT_DIFF = c("<11%", "11-20%", "21-30%", "31-40%", ">40%")
+              "non-uniform", "very non-uniform", NA),
+  VC_HEIGHT_DIFF = c("<11%", "11-20%", "21-30%", "31-40%", ">40%", NA)
 )
 
 
 #4) SPECIES TYPES 
-
-library(dplyr); library(stringr); library(tibble)
-
 genus_lookup <- tribble(
   ~GENUS_CD, ~GENUS_DESC,        ~TREE_TYPE,
   # from your list
@@ -191,7 +196,7 @@ get_genus <- function(cd) {
   if_else(str_detect(cd, "^[XZ][CH]"), str_sub(cd, 1, 2), str_sub(cd, 1, 1))
 }
 
-inv<- inv |>
+inv <- inv |>
   mutate(GENUS_CD = get_genus(SPECIES_CD_1)) |>
   left_join(genus_lookup, by = "GENUS_CD")
 
@@ -250,6 +255,11 @@ NON_VEG
 # STAND_AGE 
 
 #STAND_STRUCTURE
+
+# S - single, M - multilayered, C - Complex , H Horizontal 
+# up to 9 layers allowed (treed and non-treed)
+
+
 
 #SITE_CLASS
 
