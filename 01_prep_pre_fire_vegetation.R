@@ -66,7 +66,7 @@ getVRI <- function(firePerim, fireYear, vri_dir) {
   
   # filter the cols of interest 
   vri_sub <- vri |> 
-    select(c(
+    dplyr::select(c(
         # ID and polygon
         "FEATURE_ID", "MAP_ID", "FEATURE_AREA_SQM", "INVENTORY_STANDARD_CD", "PROJECTED_DATE",
         # Trees
@@ -84,7 +84,8 @@ getVRI <- function(firePerim, fireYear, vri_dir) {
         "SOIL_MOISTURE_REGIME_1", "SITE_POSITION_MESO",
         "BEC_ZONE_CODE", "BEC_SUBZONE", "BEC_VARIANT", "BEC_PHASE",
         # Disturbance
-        "LINE_7B_DISTURBANCE_HISTORY",
+        "LINE_7B_DISTURBANCE_HISTORY", "EARLIEST_NONLOGGING_DIST_TYPE","EARLIEST_NONLOGGING_DIST_DATE",
+        "HARVEST_DATE",
       
       # extra cols
       "BCLCS_LEVEL_1" , "BCLCS_LEVEL_2",  "BCLCS_LEVEL_3","BCLCS_LEVEL_4",  "BCLCS_LEVEL_5",
@@ -94,6 +95,8 @@ getVRI <- function(firePerim, fireYear, vri_dir) {
       "TREE_COVER_PATTERN", "VERTICAL_COMPLEXITY" , "CROWN_CLOSURE", 
       "NON_VEG_COVER_PATTERN_1","NON_VEG_COVER_PCT_1" , 
       "EST_COVERAGE_PCT_1"))
+  
+
   
  # vri <- st_intersection(vri, perim)
   vri_sub <- st_filter(vri_sub, perim)
@@ -112,6 +115,10 @@ vri <- getVRI(firePerim, fireYear = 2023, vri_dir)
 
 #TODO: Run through all years and output 
 
+# TODO: 
+# potential need to buffer the vegetation by X amount? 
+# intersect the polygons with boundary (currently on the filter to overlapped polygons)
+
 
 
 
@@ -126,142 +133,10 @@ fire_yr <- unique(firePerim$YEAR)
 
 list.files(vri_outdir)
 
-vri_sub <- st_read(path("01_base_data/vegetation", "vri_2021.gpkg"))
-                   
-inv <- vri_sub 
-# read in vri 
+vri_sub <- st_read(path("01_base_data/vegetation", "vri_2022.gpkg"))
+          
+# convert the vri data to the casfri version and add additional covariates.          
+vricasfri <- BCToCASFRI(vri_sub, vri_sub$VRI_YEAR)
 
 
-
-
-
-
-## tree species composition 
-
-
-
-
-
-## 1) soil moisture regime
-#sort(unique(vri$SOIL_MOISTURE_REGIME_1))
-smr_lookup <- tibble(
-  SOIL_MOISTURE_REGIME_1 = c(as.character(0:8),NA),
-  SMR_DESC = c("very xeric", "xeric", "subxeric", "submesic", "mesic",
-               "subhygric", "hygric", "subhydric", "hydric", NA),
-  CASFRI_moisture_regime = c("D", "D", "D", "F", "F", "M", "M", "W", "W", NA)
-)
-
-# 2) Crown closure 
-CROWN_CLOSURE_UPPER = inv$CROWN_CLOSURE
-CROWN_CLOSURE_LOWER = inv$CROWN_CLOSURE
-
-
-# 3) VERTICAL_COMPLEXITY
-vc_lookup <- tibble(
-  VERTICAL_COMPLEXITY = c(as.character(1:5),NA),
-  VC_DESC = c("very uniform", "uniform", "moderately uniform",
-              "non-uniform", "very non-uniform", NA),
-  VC_HEIGHT_DIFF = c("<11%", "11-20%", "21-30%", "31-40%", ">40%", NA)
-)
-
-
-#4) SPECIES TYPES 
-genus_lookup <- tribble(
-  ~GENUS_CD, ~GENUS_DESC,        ~TREE_TYPE,
-  # from your list
-  "F",       "Douglas-fir",      "conifer",
-  "B",       "balsam fir",       "conifer",
-  "H",       "hemlock",          "conifer",
-  "L",       "larch",            "conifer",
-  "S",       "spruce",           "conifer",
-  "E",       "birch",            "hardwood",
-  "Xc",      "unknown conifer",  "conifer",
-  "Xh",      "unknown hardwood", "hardwood",
-  "Zc",      "other conifer",    "conifer",
-  "Zh",      "other hardwood",   "hardwood"#,
-  # 
-  # "P",       "pine",             "conifer",
-  # "C",       "western redcedar", "conifer",
-  # "Y",       "yellow-cedar",     "conifer",
-  # "A",       "aspen/poplar",     "hardwood",
-  # "D",       "alder",            "hardwood",
-  # "M",       "maple",            "hardwood",
-  # "W",       "willow",           "hardwood"
-)
-
-## FDI -> F, SX -> S, but keep XC, XH, ZC, ZH whole
-
-get_genus <- function(cd) {
-  cd <- str_to_upper(str_trim(cd))
-  if_else(str_detect(cd, "^[XZ][CH]"), str_sub(cd, 1, 2), str_sub(cd, 1, 1))
-}
-
-inv <- inv |>
-  mutate(GENUS_CD = get_genus(SPECIES_CD_1)) |>
-  left_join(genus_lookup, by = "GENUS_CD")
-
-# intersect with the actual fire 
-
-
-# add the GID 
-
-
-
-# add the area values 
-
-
-
-# HEADER_TABLE 
-
-
-
-
-
-HEIGHT_UPPER 
-
-
-
-
-## species groups 
-# FlamConif  - % coniferour
-# Abies  - Firs %
-# Decid - Broadleafs % 
-# Lari - Tamarack %
-# FlamConif + Abie + Lari + Decid = 100 on forested pixels and 0 elsewhere 
-
-SPECIES_CD_1, SPECIES_PCT_1, 
-SPECIES_CD_2, SPECIES_PCT_2 ,
-SPECIES_CD_3, SPECIES_PCT_3 ,
-SPECIES_CD_4, SPECIES_PCT_4,
-"PROJ_AGE_1", "PROJ_AGE_CLASS_CD_1" ,"PROJ_AGE_2"  ,                 
-"PROJ_AGE_CLASS_CD_2" , "DATA_SOURCE_AGE_CD" ,          
-"PROJ_HEIGHT_1","PROJ_HEIGHT_CLASS_CD_1" ,      
-"PROJ_HEIGHT_2","PROJ_HEIGHT_CLASS_CD_2",       
-"DATA_SOURCE_HEIGHT_CD" ,"Shape_Area")
-
-## stand attributes 
-# HEIGHT_UPPER 
-# HEIGHT_LOWER 
-
-shape_area
-
-NON_VEG
-
-
-# CROWN_CLOSURE_UPPER
-# CROWN_CLOSURE_LOWER
-
-
-# STAND_AGE 
-
-#STAND_STRUCTURE
-
-# S - single, M - multilayered, C - Complex , H Horizontal 
-# up to 9 layers allowed (treed and non-treed)
-
-
-
-#SITE_CLASS
-
-# LAYER, LAYER_RANK
-
+###############################################################################
